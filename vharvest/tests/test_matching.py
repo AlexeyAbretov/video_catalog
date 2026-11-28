@@ -1,7 +1,17 @@
 import unittest
 
 from app.matching import classify, score_match, similarity, yo_variants
-from app.paths import parent_relative, playlist_filename, smb_dir_url, smb_url, unc_path
+from app.paths import (
+    file_relative_path,
+    mac_mount_path,
+    parent_relative,
+    playlist_filename,
+    safe_m3u_title,
+    smb_dir_url,
+    smb_url,
+    strm_body,
+    unc_path,
+)
 
 
 class MatchTests(unittest.TestCase):
@@ -45,6 +55,24 @@ class PathTests(unittest.TestCase):
         self.assertNotIn(" ", url)
         folder = smb_dir_url("Keenetic-1601", "KINGSTON", "Die Hard")
         self.assertTrue(folder.endswith("/"))
+
+    def test_mac_mount_path_after_finder_mount(self):
+        path = mac_mount_path("ADATA SC610", "download", "Paul (2011).mkv")
+        self.assertEqual(path, "/Volumes/ADATA SC610/download/Paul (2011).mkv")
+
+    def test_file_relative_path_appends_file_name_when_folder_only(self):
+        self.assertEqual(file_relative_path("download", "Paul (2011) BDRip.mkv"), "download/Paul (2011) BDRip.mkv")
+        self.assertEqual(file_relative_path("download/Paul (2011) BDRip.mkv", "Paul (2011) BDRip.mkv"), "download/Paul (2011) BDRip.mkv")
+
+    def test_strm_body_is_single_smb_line(self):
+        relative = "download/Paul (2011) BDRip.mkv"
+        target = smb_url("192.168.1.1", "ADATA SC610", relative)
+        self.assertIn("Paul%20%282011%29%20BDRip.mkv", target)
+        self.assertFalse(target.endswith("/"))
+        self.assertEqual(strm_body(target).strip(), target)
+
+    def test_safe_m3u_title_strips_hash_and_commas(self):
+        self.assertEqual(safe_m3u_title("Title, part #2", "file.mkv"), "Title - part 2")
 
     def test_playlist_filename_uses_video_stem(self):
         self.assertEqual(

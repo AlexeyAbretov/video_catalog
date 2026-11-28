@@ -4,6 +4,8 @@ import { getMovie } from "./api";
 import {
   STATUS_LABEL,
   androidVlcUrl,
+  openMacLocalPlayer,
+  macUsesM3uPlayer,
   openAndroidFolder,
   detectDevice,
   displayTitle,
@@ -72,6 +74,9 @@ export function MoviePage() {
     );
   }
 
+  const macM3u = macUsesM3uPlayer();
+  const filePath = device === "windows" ? movie.unc_path : device === "mac" ? movie.mount_path : movie.smb_url;
+
   const meta = [
     movie.year,
     movie.file_year && movie.file_year !== movie.year ? `в файле ${movie.file_year}` : "",
@@ -132,9 +137,9 @@ export function MoviePage() {
       <section className="paths">
         <label>
           Файл
-          <input ref={fileRef} readOnly value={movie.unc_path} />
+          <input ref={fileRef} readOnly value={filePath} />
         </label>
-        <button type="button" onClick={() => copyValue(movie.unc_path, fileRef)}>
+        <button type="button" onClick={() => copyValue(filePath, fileRef)}>
           Копировать файл
         </button>
         <label>
@@ -148,6 +153,14 @@ export function MoviePage() {
           <a className="play" href={`/api/movies/${movie.id}/playlist.m3u`}>
             В плеер
           </a>
+        ) : macM3u ? (
+          <button
+            type="button"
+            className="play"
+            onClick={() => openMacLocalPlayer(movie.mount_path, fileRef, setNote)}
+          >
+            В плеер
+          </button>
         ) : device === "android" ? (
           <a className="play" href={androidVlcUrl(movie.smb_url, movie.file_name)}>
             В плеер
@@ -178,7 +191,9 @@ export function MoviePage() {
             ? "«В плеер» скачивает короткий список для VLC или MPC-HC: файл читается с шары Keenetic. «Открыть папку» ищет этот файл в папке на шаре (как Win+E с поиском по имени, не как explorer /select). Если путь не подхватился, скопируйте UNC файла и в Проводнике вставьте его в адресную строку."
             : device === "android"
               ? "«В плеер» — VLC. «Открыть папку» открывает каталог в AndSMB (`remote_folder` — только папка, не файл). `SMB_CLIENT_HOST` — IP как в AndSMB."
-              : "Ссылки smb:// открывают файл в VLC или IINA и папку в Finder или CX Проводнике, если шара уже доступна на этом устройстве."}
+              : macM3u
+                ? "В Chrome на Mac плеер из ссылки не открыть: подключите шару («Открыть папку»), «В плеер» копирует /Volumes/… — MKPlayer → Файл → Открыть (Cmd+V). Safari — smb в VLC/IINA."
+                : "Ссылки smb:// открывают файл в VLC или IINA и папку в Finder, если шара доступна. Для MKPlayer смонтируйте шару и откройте путь из поля «Файл» (/Volumes/…)."}
         </p>
         {note ? <p className="note">{note}</p> : null}
       </section>

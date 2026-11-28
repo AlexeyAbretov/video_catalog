@@ -12,6 +12,20 @@ def parent_relative(relative: str) -> str:
     return "/".join(parts[:-1])
 
 
+def file_relative_path(relative_path: str, file_name: str) -> str:
+    """Путь до файла на шаре: в каталоге должен быть и каталог, и имя файла."""
+    rel = relative_path.replace("\\", "/").strip()
+    base = file_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
+    if not base:
+        return rel
+    parts = _parts(rel)
+    if not parts:
+        return base
+    if parts[-1] == base:
+        return "/".join(parts)
+    return "/".join([*parts, base])
+
+
 def parent_dir_name(relative: str) -> str:
     parts = _parts(parent_relative(relative))
     if not parts:
@@ -40,6 +54,12 @@ def smb_dir_url(host: str, share: str, relative: str) -> str:
     return url
 
 
+def mac_mount_path(share: str, relative_path: str, file_name: str) -> str:
+    file_rel = file_relative_path(relative_path, file_name)
+    segments = [share, *_parts(file_rel)]
+    return "/Volumes/" + "/".join(segments)
+
+
 def playlist_filename(file_name: str) -> str:
     base = file_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     dot = base.rfind(".")
@@ -48,3 +68,27 @@ def playlist_filename(file_name: str) -> str:
     if not stem:
         return "movie.m3u"
     return stem + ".m3u"
+
+
+def safe_m3u_title(title: str, file_name: str) -> str:
+    raw = (title or file_name or "movie").replace("\r", " ").replace("\n", " ")
+    raw = raw.replace("#", "").replace(",", " - ")
+    compact = " ".join(raw.split()).strip()
+    return compact[:240] or "movie"
+
+
+def m3u_body_unc(target: str, title: str, file_name: str) -> str:
+    safe = safe_m3u_title(title, file_name)
+    return f"\ufeff#EXTM3U\n#EXTINF:-1,{safe}\n{target}\n"
+
+
+def strm_body(target: str) -> str:
+    # Одна строка smb:// — VLC на macOS режет UNC/m3u с пробелами до папки.
+    return f"{target.strip()}\n"
+
+
+def stream_filename(file_name: str) -> str:
+    name = playlist_filename(file_name)
+    if name.endswith(".m3u"):
+        return name[:-4] + ".strm"
+    return "movie.strm"

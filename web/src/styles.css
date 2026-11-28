@@ -168,7 +168,7 @@ textarea {
 }
 
 .genre.on, .play, .chip {
-  background: var(--accent);
+  background: var(--accent) !important;
   color: var(--accent-ink);
   border-color: transparent;
 }

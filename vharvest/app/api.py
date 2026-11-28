@@ -13,7 +13,19 @@ from sqlalchemy.orm import Session, selectinload
 from app.config import settings
 from app.db import Actor, Genre, Movie, MovieActor, SessionLocal, movie_genres
 from app.filenames import parse_release, year_conflicts
-from app.paths import parent_dir_name, parent_relative, playlist_filename, smb_dir_url, smb_url, unc_path
+from app.paths import (
+    file_relative_path,
+    mac_mount_path,
+    m3u_body_unc,
+    parent_dir_name,
+    parent_relative,
+    playlist_filename,
+    smb_dir_url,
+    smb_url,
+    stream_filename,
+    strm_body,
+    unc_path,
+)
 from app.posters import openable_poster
 from app.scan_service import STATE, start_reset, start_scan
 
@@ -75,12 +87,14 @@ def _genres(movie: Movie) -> list[dict]:
 
 def _paths(movie: Movie) -> dict:
     folder = parent_relative(movie.relative_path)
+    file_rel = file_relative_path(movie.relative_path, movie.file_name)
     client = settings.smb_client_host
     return {
-        "unc_path": unc_path(settings.smb_host, movie.share_name, movie.relative_path),
+        "unc_path": unc_path(settings.smb_host, movie.share_name, file_rel),
         "folder_unc": unc_path(settings.smb_host, movie.share_name, folder),
-        "smb_url": smb_url(client, movie.share_name, movie.relative_path),
+        "smb_url": smb_url(client, movie.share_name, file_rel),
         "folder_smb_url": smb_dir_url(client, movie.share_name, folder),
+        "mount_path": mac_mount_path(movie.share_name, movie.relative_path, movie.file_name),
     }
 
 
@@ -316,17 +330,41 @@ def poster(movie_id: int, db: Session = Depends(get_db)):
     return FileResponse(path, media_type=_POSTER_TYPES.get(ext, "image/jpeg"), headers={"Cache-Control": "public, max-age=86400"})
 
 
-@router.get("/movies/{movie_id}/playlist.m3u")
-def playlist(movie_id: int, db: Session = Depends(get_db)):
-    movie = db.get(Movie, movie_id)
-    if movie is None:
-        raise HTTPException(status_code=404, detail="Фильм не найден")
-    title = (movie.title_ru or movie.title_en or movie.file_name).replace("\r", " ").replace("\n", " ")
-    target = unc_path(settings.smb_host, movie.share_name, movie.relative_path)
-    body = f"\ufeff#EXTM3U\n#EXTINF:-1,{title}\n{target}\n"
+def _playlist_response(movie: Movie, body: str) -> Response:
     name = playlist_filename(movie.file_name)
     return Response(
         content=body.encode("utf-8"),
         media_type="audio/x-mpegurl",
+        headers={"Content-Disposition": _attachment(name)},
+    )
+
+
+@router.get("/movies/{movie_id}/playlist.m3u")
+def playlist(movie_id: int, path: str = Query(default="unc", pattern="^(unc|smb)$"), db: Session = Depends(get_db)):
+    movie = db.get(Movie, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Фильм не найден")
+    file_rel = file_relative_path(movie.relative_path, movie.file_name)
+    if path == "smb":
+        target = smb_url(settings.smb_client_host, movie.share_name, file_rel)
+        body = strm_body(target)
+    else:
+        target = unc_path(settings.smb_host, movie.share_name, file_rel)
+        title = movie.title_ru or movie.title_en or movie.file_name
+        body = m3u_body_unc(target, title, movie.file_name)
+    return _playlist_response(movie, body)
+
+
+@router.get("/movies/{movie_id}/playlist-smb.m3u")
+def playlist_smb(movie_id: int, db: Session = Depends(get_db)):
+    movie = db.get(Movie, movie_id)
+    if movie is None:
+        raise HTTPException(status_code=404, detail="Фильм не найден")
+    file_rel = file_relative_path(movie.relative_path, movie.file_name)
+    target = smb_url(settings.smb_client_host, movie.share_name, file_rel)
+    name = stream_filename(movie.file_name)
+    return Response(
+        content=strm_body(target).encode("utf-8"),
+        media_type="application/octet-stream",
         headers={"Content-Disposition": _attachment(name)},
     )

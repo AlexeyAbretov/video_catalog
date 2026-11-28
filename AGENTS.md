@@ -35,7 +35,7 @@
 
 Разбор имени не ходит в сеть: это `filenames.py` и промпт в `providers.py`. Сеть карточки — `enrich.py` и клиенты в `providers.py`. Порог уверенности не размазывай по `enrich.py`: его считает `matching.classify`.
 
-Путь для плеера собирает `paths.py` (`SMB_HOST` для UNC, `SMB_CLIENT_HOST` для smb). Страница только выбирает, какой путь показать: Windows — m3u и `search-ms:` в `format.js`, macOS — `smb://`, Android — intent VLC для файла, AndSMB для папки (`VITE_ANDROID_FOLDER_APP` для MiXplorer).
+Путь для плеера собирает `paths.py` (`file_relative_path`, `mac_mount_path`, `SMB_HOST`, `SMB_CLIENT_HOST`). Страница: Windows — m3u и `search-ms:`; macOS Safari — `smb://`; macOS Chrome — копирование `/Volumes/…` (`openMacLocalPlayer`); Android — intent VLC, AndSMB для папки.
 
 Новая надпись для человека — по-русски, в компоненте страницы.
 

@@ -16,6 +16,37 @@ export function detectDevice() {
   return "windows";
 }
 
+function isMacSafari() {
+  const agent = navigator.userAgent || "";
+  if (detectDevice() !== "mac") return false;
+  return /Safari/i.test(agent) && !/Chrome|Chromium|Edg|OPR|CriOS|FxiOS/i.test(agent);
+}
+
+// Chromium на macOS открывает smb:// в Finder (часто как папку), а не в VLC. M3U со smb внутри уходит в плеер.
+export function macUsesM3uPlayer() {
+  return detectDevice() === "mac" && !isMacSafari();
+}
+
+export async function openMacLocalPlayer(mountPath, fileInput, onNote) {
+  const path = String(mountPath || "").trim();
+  if (!path.startsWith("/Volumes/")) {
+    onNote?.("Нет пути в /Volumes — обновите страницу");
+    return false;
+  }
+  fileInput?.current?.focus();
+  fileInput?.current?.select();
+  try {
+    await navigator.clipboard.writeText(path);
+    onNote?.(
+      "Путь скопирован. Подключите шару в Finder («Открыть папку»), затем MKPlayer → Файл → Открыть → Cmd+V. Скрипты из Chrome macOS блокирует Gatekeeper.",
+    );
+    return true;
+  } catch {
+    onNote?.("Выделите путь в поле «Файл» и скопируйте (Cmd+C), затем MKPlayer → Файл → Открыть.");
+    return false;
+  }
+}
+
 function encodeUncForSearchMs(unc) {
   return String(unc)
     .trim()
