@@ -41,9 +41,16 @@ const PHASE = {
   error: "ошибка",
 };
 
+const MOBILE_MAX = 720;
+
+function isMobileViewport() {
+  return typeof window !== "undefined" && window.matchMedia(`(max-width: ${MOBILE_MAX}px)`).matches;
+}
+
 export function Catalog() {
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
+  const [drawerOpen, setDrawerOpen] = useState(() => !isMobileViewport());
   const [genres, setGenres] = useState([]);
   const [countries, setCountries] = useState([]);
   const [years, setYears] = useState([]);
@@ -265,8 +272,93 @@ export function Catalog() {
 
   const page = Number(filters.page) || 1;
 
+  const tagCloud = (
+    <>
+      {countries.length > 0 ? (
+        <div className="drawer-block">
+          <p className="drawer-label">Страны</p>
+          <div className="genre-row drawer-tags">
+            {countries.map((country) => (
+              <button
+                key={country.id}
+                type="button"
+                className={filters.countries.includes(String(country.id)) ? "genre on" : "genre"}
+                onClick={() => toggleCountry(country.id)}
+              >
+                {country.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {genres.length > 0 ? (
+        <div className="drawer-block">
+          <p className="drawer-label">Жанры</p>
+          <div className="genre-row drawer-tags">
+            {genres.map((genre) => (
+              <button
+                key={genre.id}
+                type="button"
+                className={filters.genres.includes(String(genre.id)) ? "genre on" : "genre"}
+                onClick={() => toggleGenre(genre.id)}
+              >
+                {genre.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
-    <div className="wrap">
+    <div className="catalog-page">
+      {drawerOpen && isMobileViewport() ? (
+        <button
+          type="button"
+          className="filter-drawer-backdrop"
+          aria-label="Закрыть фильтры"
+          onClick={() => setDrawerOpen(false)}
+        />
+      ) : null}
+      <aside
+        className={drawerOpen ? "filter-drawer open" : "filter-drawer collapsed"}
+        id="catalog-tag-drawer"
+      >
+        {drawerOpen ? (
+          <>
+            <div className="filter-drawer-head">
+              <p className="drawer-title">Жанры и страны</p>
+              <button type="button" className="text-button drawer-collapse" onClick={() => setDrawerOpen(false)}>
+                Свернуть
+              </button>
+            </div>
+            <div className="filter-drawer-body">{tagCloud}</div>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="drawer-expand-tab"
+            aria-expanded={drawerOpen}
+            aria-controls="catalog-tag-drawer"
+            onClick={() => setDrawerOpen(true)}
+          >
+            Жанры и страны
+          </button>
+        )}
+      </aside>
+      {!drawerOpen ? (
+        <button
+          type="button"
+          className="text-button drawer-open-fab drawer-open-mobile-only"
+          aria-expanded={drawerOpen}
+          aria-controls="catalog-tag-drawer"
+          onClick={() => setDrawerOpen(true)}
+        >
+          Жанры и страны
+        </button>
+      ) : null}
+      <div className="catalog-main wrap">
       <header className="top">
         <div>
           <p className="eyebrow">Keenetic</p>
@@ -400,34 +492,6 @@ export function Catalog() {
         </div>
       ) : null}
 
-      {countries.length > 0 ? (
-        <div className="genre-row">
-          {countries.map((country) => (
-            <button
-              key={country.id}
-              type="button"
-              className={filters.countries.includes(String(country.id)) ? "genre on" : "genre"}
-              onClick={() => toggleCountry(country.id)}
-            >
-              {country.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="genre-row">
-        {genres.map((genre) => (
-          <button
-            key={genre.id}
-            type="button"
-            className={filters.genres.includes(String(genre.id)) ? "genre on" : "genre"}
-            onClick={() => toggleGenre(genre.id)}
-          >
-            {genre.name}
-          </button>
-        ))}
-      </div>
-
       {error ? <p className="banner warn">{error}</p> : null}
       {loading && !catalog ? <p className="muted">Загрузка…</p> : null}
       {catalog && catalog.items.length === 0 ? (
@@ -482,6 +546,7 @@ export function Catalog() {
           </button>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }
