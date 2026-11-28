@@ -21,6 +21,18 @@ function kinopoiskRating(value, label) {
   return <strong>{label} N/A</strong>;
 }
 
+function TmdbPersonLink({ url }) {
+  if (!url) return null;
+  return (
+    <>
+      {" · "}
+      <a className="external-link" href={url} target="_blank" rel="noopener noreferrer">
+        TMDB
+      </a>
+    </>
+  );
+}
+
 export function MoviePage() {
   const { id } = useParams();
   const location = useLocation();
@@ -129,6 +141,27 @@ export function MoviePage() {
               </Link>
             ))}
           </div>
+          {(movie.countries || []).length > 0 ? (
+            <p className="meta-links">
+              {(movie.countries || []).map((country, index) => (
+                <span key={country.id}>
+                  {index ? ", " : "Страна: "}
+                  <Link to={`/?country_id=${country.id}`}>{country.name}</Link>
+                </span>
+              ))}
+            </p>
+          ) : null}
+          {(movie.directors || []).length > 0 ? (
+            <p className="meta-links">
+              {(movie.directors || []).map((director, index) => (
+                <span key={director.id}>
+                  {index ? ", " : "Режиссёр: "}
+                  <Link to={`/?director_id=${director.id}`}>{director.name}</Link>
+                  <TmdbPersonLink url={director.tmdb_url} />
+                </span>
+              ))}
+            </p>
+          ) : null}
           {movie.overview_ru ? <p className="overview">{movie.overview_ru}</p> : null}
           {movie.error && movie.status === "failed" ? <p className="muted">{movie.error}</p> : null}
         </div>
@@ -205,6 +238,7 @@ export function MoviePage() {
           {movie.actors.map((actor) => (
             <li key={actor.id}>
               <Link to={`/?actor_id=${actor.id}`}>{actor.name}</Link>
+              <TmdbPersonLink url={actor.tmdb_url} />
               {actor.character ? <span className="muted"> · {actor.character}</span> : null}
               {actor.is_lead ? <span className="tag">главная роль</span> : null}
               {actor.popular ? <span className="tag gold">популярный</span> : null}

@@ -101,7 +101,9 @@ def upsert_file(share_name: str, found: FoundFile) -> tuple[int, str, bool]:
                 remove_poster(movie.poster_path)
                 movie.poster_path = None
                 movie.genres.clear()
+                movie.countries.clear()
                 movie.cast_entries.clear()
+                movie.director_entries.clear()
                 _apply_fresh_file(movie, found)
         db.commit()
         return movie.id, movie.status, changed

@@ -13,7 +13,9 @@ export function getMovies(filters) {
   if (filters.incomplete) query.set("incomplete", "1");
   if (filters.yearMismatch) query.set("year_mismatch", "1");
   filters.genres.forEach((id) => query.append("genre_id", id));
+  filters.countries.forEach((id) => query.append("country_id", id));
   filters.actors.forEach((id) => query.append("actor_id", id));
+  filters.directors.forEach((id) => query.append("director_id", id));
   query.set("page", filters.page || "1");
   return getJson(`/api/movies?${query.toString()}`);
 }
@@ -26,6 +28,10 @@ export function getGenres() {
   return getJson("/api/genres");
 }
 
+export function getCountries() {
+  return getJson("/api/countries");
+}
+
 export function getYears() {
   return getJson("/api/years");
 }
@@ -34,11 +40,22 @@ export function searchActors(text) {
   return getJson(`/api/actors?q=${encodeURIComponent(text)}`);
 }
 
+export function searchDirectors(text) {
+  return getJson(`/api/directors?q=${encodeURIComponent(text)}`);
+}
+
 export function getActorsByIds(ids) {
   if (!ids.length) return Promise.resolve([]);
   const query = new URLSearchParams();
   ids.forEach((id) => query.append("id", id));
   return getJson(`/api/actors?${query.toString()}`);
+}
+
+export function getDirectorsByIds(ids) {
+  if (!ids.length) return Promise.resolve([]);
+  const query = new URLSearchParams();
+  ids.forEach((id) => query.append("id", id));
+  return getJson(`/api/directors?${query.toString()}`);
 }
 
 export function getScanStatus() {

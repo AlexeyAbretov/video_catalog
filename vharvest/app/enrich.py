@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 
 from app.config import settings
-from app.db import Actor, Genre, Movie, MovieActor, SessionLocal
+from app.db import Actor, Country, Director, Genre, Movie, MovieActor, MovieDirector, SessionLocal
 from app.filenames import ParsedName, has_cyrillic, parse_release
 from app.matching import classify, normalize, score_match, yo_variants
 from app.paths import parent_dir_name
@@ -257,6 +257,53 @@ def _get_genre(db, name: str, tmdb_id: int | None) -> Genre | None:
     return genre
 
 
+def _get_country(db, name: str, iso_code: str | None) -> Country | None:
+    cleaned = (name or "").strip()
+    if not cleaned:
+        return None
+    code = (iso_code or "").strip().upper() or None
+    if code and len(code) != 2:
+        code = None
+    country = None
+    if code:
+        country = db.scalar(select(Country).where(Country.iso_code == code))
+    if country is None:
+        country = db.scalar(select(Country).where(Country.name == cleaned))
+    if country is None:
+        country = Country(name=cleaned, iso_code=code)
+        db.add(country)
+        db.flush()
+        return country
+    if code and country.iso_code is None:
+        country.iso_code = code
+    return country
+
+
+def _get_director(db, name: str, person_id: int | None, popularity) -> Director | None:
+    cleaned = (name or "").strip()
+    if not cleaned:
+        return None
+    director = None
+    if person_id:
+        director = db.scalar(select(Director).where(Director.tmdb_person_id == person_id))
+    if director is None:
+        director = db.scalar(
+            select(Director).where(Director.name == cleaned, Director.tmdb_person_id.is_(None))
+        )
+    if director is None:
+        director = Director(name=cleaned, tmdb_person_id=person_id)
+        db.add(director)
+    elif person_id and director.tmdb_person_id is None:
+        director.tmdb_person_id = person_id
+    if popularity is not None:
+        try:
+            director.popularity = float(popularity)
+        except (TypeError, ValueError):
+            pass
+    db.flush()
+    return director
+
+
 def _get_actor(db, name: str, person_id: int | None, popularity) -> Actor | None:
     cleaned = (name or "").strip()
     if not cleaned:
@@ -345,8 +392,14 @@ def _apply_tmdb_details(db, http, movie: Movie, details: dict, status: str, scor
     movie.confidence = round(score, 3)
     movie.error = None
     movie.genres.clear()
+    movie.countries.clear()
     movie.cast_entries.clear()
+    movie.director_entries.clear()
     db.flush()
+    for country in details.get("production_countries") or []:
+        row = _get_country(db, country.get("name") or "", country.get("iso_3166_1"))
+        if row is not None and row not in movie.countries:
+            movie.countries.append(row)
     for genre in details.get("genres") or []:
         row = _get_genre(db, genre.get("name") or "", genre.get("id"))
         if row is not None and row not in movie.genres:
@@ -369,6 +422,15 @@ def _apply_tmdb_details(db, http, movie: Movie, details: dict, status: str, scor
                 is_lead=order < 5,
             )
         )
+    directors_seen: set[int] = set()
+    for person in (details.get("credits") or {}).get("crew") or []:
+        if (person.get("job") or "").strip() != "Director":
+            continue
+        director = _get_director(db, person.get("name") or "", person.get("id"), person.get("popularity"))
+        if director is None or director.id in directors_seen:
+            continue
+        directors_seen.add(director.id)
+        db.add(MovieDirector(movie=movie, director=director))
     _store_poster(http, movie, details.get("poster_path"))
     if overview and not has_cyrillic(overview):
         return overview

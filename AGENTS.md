@@ -18,7 +18,7 @@
 | `vharvest/app/providers.py` | Клиенты Ollama, TMDB и Кинопоиска |
 | `vharvest/app/cards.py` | Сброс полей карточки к `pending` |
 | `vharvest/app/paths.py` | Пути UNC и `smb://` |
-| `vharvest/app/db.py` | Таблицы фильма, жанра и актёра |
+| `vharvest/app/db.py` | Таблицы фильма, жанра, страны, режиссёра и актёра |
 | `vharvest/app/posters.py` | Файл постера в томе |
 | `vharvest/app/config.py` | Переменные окружения |
 | `web/src/Catalog.jsx` | Список и фильтры |

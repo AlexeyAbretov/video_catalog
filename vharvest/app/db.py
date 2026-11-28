@@ -38,6 +38,13 @@ movie_genres = Table(
     Column("genre_id", ForeignKey("genres.id", ondelete="CASCADE"), primary_key=True),
 )
 
+movie_countries = Table(
+    "movie_countries",
+    Base.metadata,
+    Column("movie_id", ForeignKey("movies.id", ondelete="CASCADE"), primary_key=True),
+    Column("country_id", ForeignKey("countries.id", ondelete="CASCADE"), primary_key=True),
+)
+
 
 class Genre(Base):
     __tablename__ = "genres"
@@ -55,6 +62,29 @@ class Genre(Base):
 class Actor(Base):
     __tablename__ = "actors"
     __table_args__ = (Index("ix_actors_name", "name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    tmdb_person_id: Mapped[int | None] = mapped_column(Integer, unique=True)
+    popularity: Mapped[float | None] = mapped_column(Float)
+
+
+class Country(Base):
+    __tablename__ = "countries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
+    iso_code: Mapped[str | None] = mapped_column(String(2), unique=True)
+
+    movies: Mapped[list["Movie"]] = relationship(
+        secondary=movie_countries,
+        back_populates="countries",
+    )
+
+
+class Director(Base):
+    __tablename__ = "directors"
+    __table_args__ = (Index("ix_directors_name", "name"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(Text, nullable=False)
@@ -102,7 +132,15 @@ class Movie(Base):
         secondary=movie_genres,
         back_populates="movies",
     )
+    countries: Mapped[list[Country]] = relationship(
+        secondary=movie_countries,
+        back_populates="movies",
+    )
     cast_entries: Mapped[list["MovieActor"]] = relationship(
+        back_populates="movie",
+        cascade="all, delete-orphan",
+    )
+    director_entries: Mapped[list["MovieDirector"]] = relationship(
         back_populates="movie",
         cascade="all, delete-orphan",
     )
@@ -125,6 +163,22 @@ class MovieActor(Base):
 
     movie: Mapped[Movie] = relationship(back_populates="cast_entries")
     actor: Mapped[Actor] = relationship()
+
+
+class MovieDirector(Base):
+    __tablename__ = "movie_directors"
+
+    movie_id: Mapped[int] = mapped_column(
+        ForeignKey("movies.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    director_id: Mapped[int] = mapped_column(
+        ForeignKey("directors.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+
+    movie: Mapped[Movie] = relationship(back_populates="director_entries")
+    director: Mapped[Director] = relationship()
 
 
 engine = create_engine(settings.database_url, pool_pre_ping=True)

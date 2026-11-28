@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getActorsByIds, getGenres, getMovies, getScanStatus, getYears, searchActors } from "./api";
+import {
+  getActorsByIds,
+  getCountries,
+  getDirectorsByIds,
+  getGenres,
+  getMovies,
+  getScanStatus,
+  getYears,
+  searchActors,
+  searchDirectors,
+} from "./api";
 import { STATUS_LABEL, displayTitle, filmCount, formatDuration, formatRating, secondaryTitle } from "./format";
 
 function kinopoiskRating(value, label) {
@@ -16,7 +26,9 @@ function readFilters(params) {
     incomplete: params.get("incomplete") === "1",
     yearMismatch: params.get("year_mismatch") === "1",
     genres: params.getAll("genre_id"),
+    countries: params.getAll("country_id"),
     actors: params.getAll("actor_id"),
+    directors: params.getAll("director_id"),
     page: params.get("page") || "1",
   };
 }
@@ -33,14 +45,18 @@ export function Catalog() {
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
   const [genres, setGenres] = useState([]);
+  const [countries, setCountries] = useState([]);
   const [years, setYears] = useState([]);
   const [catalog, setCatalog] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState(null);
   const [actorQuery, setActorQuery] = useState("");
-  const [suggestions, setSuggestions] = useState([]);
+  const [actorSuggestions, setActorSuggestions] = useState([]);
   const [actorNames, setActorNames] = useState({});
+  const [directorQuery, setDirectorQuery] = useState("");
+  const [directorSuggestions, setDirectorSuggestions] = useState([]);
+  const [directorNames, setDirectorNames] = useState({});
   const [yearFrom, setYearFrom] = useState(filters.yearFrom);
   const [yearTo, setYearTo] = useState(filters.yearTo);
 
@@ -76,6 +92,7 @@ export function Catalog() {
 
   useEffect(() => {
     getGenres().then(setGenres).catch(() => setGenres([]));
+    getCountries().then(setCountries).catch(() => setCountries([]));
     getYears().then(setYears).catch(() => setYears([]));
   }, [catalog?.total]);
 
@@ -124,6 +141,7 @@ export function Catalog() {
     const handle = setTimeout(() => {
       getMovies(filters).then(setCatalog).catch(() => {});
       getGenres().then(setGenres).catch(() => {});
+      getCountries().then(setCountries).catch(() => {});
       getYears().then(setYears).catch(() => {});
     }, 600);
     return () => clearTimeout(handle);
@@ -132,16 +150,16 @@ export function Catalog() {
   useEffect(() => {
     let cancel = false;
     if (actorQuery.trim().length < 2) {
-      setSuggestions([]);
+      setActorSuggestions([]);
       return undefined;
     }
     const handle = setTimeout(() => {
       searchActors(actorQuery.trim())
         .then((rows) => {
-          if (!cancel) setSuggestions(rows);
+          if (!cancel) setActorSuggestions(rows);
         })
         .catch(() => {
-          if (!cancel) setSuggestions([]);
+          if (!cancel) setActorSuggestions([]);
         });
     }, 250);
     return () => {
@@ -149,6 +167,27 @@ export function Catalog() {
       clearTimeout(handle);
     };
   }, [actorQuery]);
+
+  useEffect(() => {
+    let cancel = false;
+    if (directorQuery.trim().length < 2) {
+      setDirectorSuggestions([]);
+      return undefined;
+    }
+    const handle = setTimeout(() => {
+      searchDirectors(directorQuery.trim())
+        .then((rows) => {
+          if (!cancel) setDirectorSuggestions(rows);
+        })
+        .catch(() => {
+          if (!cancel) setDirectorSuggestions([]);
+        });
+    }, 250);
+    return () => {
+      cancel = true;
+      clearTimeout(handle);
+    };
+  }, [directorQuery]);
 
   useEffect(() => {
     let cancel = false;
@@ -167,6 +206,23 @@ export function Catalog() {
     };
   }, [filters.actors.join(",")]);
 
+  useEffect(() => {
+    let cancel = false;
+    getDirectorsByIds(filters.directors)
+      .then((rows) => {
+        if (cancel) return;
+        const names = {};
+        rows.forEach((row) => {
+          names[String(row.id)] = row.name;
+        });
+        setDirectorNames(names);
+      })
+      .catch(() => {});
+    return () => {
+      cancel = true;
+    };
+  }, [filters.directors.join(",")]);
+
   function toggleGenre(id) {
     const key = String(id);
     const next = filters.genres.includes(key)
@@ -175,16 +231,36 @@ export function Catalog() {
     update({ genre_id: next });
   }
 
+  function toggleCountry(id) {
+    const key = String(id);
+    const next = filters.countries.includes(key)
+      ? filters.countries.filter((item) => item !== key)
+      : [...filters.countries, key];
+    update({ country_id: next });
+  }
+
   function addActor(actor) {
     if (!filters.actors.includes(String(actor.id))) {
       update({ actor_id: [...filters.actors, String(actor.id)] });
     }
     setActorQuery("");
-    setSuggestions([]);
+    setActorSuggestions([]);
   }
 
   function removeActor(id) {
     update({ actor_id: filters.actors.filter((item) => item !== id) });
+  }
+
+  function addDirector(director) {
+    if (!filters.directors.includes(String(director.id))) {
+      update({ director_id: [...filters.directors, String(director.id)] });
+    }
+    setDirectorQuery("");
+    setDirectorSuggestions([]);
+  }
+
+  function removeDirector(id) {
+    update({ director_id: filters.directors.filter((item) => item !== id) });
   }
 
   const page = Number(filters.page) || 1;
@@ -244,12 +320,33 @@ export function Catalog() {
               onChange={(event) => setActorQuery(event.target.value)}
             />
           </label>
-          {suggestions.length > 0 ? (
+          {actorSuggestions.length > 0 ? (
             <ul className="suggestions">
-              {suggestions.map((actor) => (
+              {actorSuggestions.map((actor) => (
                 <li key={actor.id}>
                   <button type="button" onClick={() => addActor(actor)}>
                     {actor.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        <div className="actor-filter">
+          <label>
+            Режиссёр
+            <input
+              value={directorQuery}
+              placeholder="Фамилия"
+              onChange={(event) => setDirectorQuery(event.target.value)}
+            />
+          </label>
+          {directorSuggestions.length > 0 ? (
+            <ul className="suggestions">
+              {directorSuggestions.map((director) => (
+                <li key={director.id}>
+                  <button type="button" onClick={() => addDirector(director)}>
+                    {director.name}
                   </button>
                 </li>
               ))}
@@ -277,7 +374,9 @@ export function Catalog() {
             year_from: "",
             year_to: "",
             genre_id: [],
+            country_id: [],
             actor_id: [],
+            director_id: [],
             incomplete: "",
             year_mismatch: "",
           })}
@@ -286,11 +385,31 @@ export function Catalog() {
         </button>
       </section>
 
-      {filters.actors.length > 0 ? (
+      {filters.actors.length > 0 || filters.directors.length > 0 ? (
         <div className="chips">
           {filters.actors.map((id) => (
-            <button key={id} type="button" className="chip" onClick={() => removeActor(id)}>
+            <button key={`a-${id}`} type="button" className="chip" onClick={() => removeActor(id)}>
               {actorNames[id] || `актёр ${id}`} ×
+            </button>
+          ))}
+          {filters.directors.map((id) => (
+            <button key={`d-${id}`} type="button" className="chip" onClick={() => removeDirector(id)}>
+              {directorNames[id] || `режиссёр ${id}`} ×
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {countries.length > 0 ? (
+        <div className="genre-row">
+          {countries.map((country) => (
+            <button
+              key={country.id}
+              type="button"
+              className={filters.countries.includes(String(country.id)) ? "genre on" : "genre"}
+              onClick={() => toggleCountry(country.id)}
+            >
+              {country.name}
             </button>
           ))}
         </div>

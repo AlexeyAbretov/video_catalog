@@ -211,7 +211,12 @@ def _reset_cards(ids: list[int]) -> tuple[list[int], list[int]]:
         movies = db.scalars(
             select(Movie)
             .where(Movie.id.in_(ids))
-            .options(selectinload(Movie.genres), selectinload(Movie.cast_entries))
+            .options(
+                selectinload(Movie.genres),
+                selectinload(Movie.countries),
+                selectinload(Movie.cast_entries),
+                selectinload(Movie.director_entries),
+            )
         ).all()
         found = {movie.id: movie for movie in movies}
         reset: list[int] = []
@@ -224,7 +229,9 @@ def _reset_cards(ids: list[int]) -> tuple[list[int], list[int]]:
             remove_poster(movie.poster_path)
             movie.poster_path = None
             movie.genres.clear()
+            movie.countries.clear()
             movie.cast_entries.clear()
+            movie.director_entries.clear()
             clear_movie_card(movie)
             reset.append(movie_id)
         db.commit()

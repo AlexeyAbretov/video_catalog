@@ -11,7 +11,18 @@ from sqlalchemy import false, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import settings
-from app.db import Actor, Genre, Movie, MovieActor, SessionLocal, movie_genres
+from app.db import (
+    Actor,
+    Country,
+    Director,
+    Genre,
+    Movie,
+    MovieActor,
+    MovieDirector,
+    SessionLocal,
+    movie_countries,
+    movie_genres,
+)
 from app.filenames import parse_release, year_conflicts
 from app.paths import (
     file_relative_path,
@@ -68,6 +79,12 @@ def _num(value):
     if value is None:
         return None
     return float(value)
+
+
+def _tmdb_person_url(person_id: int | None) -> str | None:
+    if person_id is None:
+        return None
+    return f"https://www.themoviedb.org/person/{person_id}"
 
 
 def _poster_url(movie: Movie) -> str | None:
@@ -129,7 +146,15 @@ def _popular_ids(entries: list[MovieActor]) -> set[int]:
     return set(picked)
 
 
-def _apply_filters(stmt, year_from: int | None, year_to: int | None, genre_ids: list[int], actor_ids: list[int]):
+def _apply_filters(
+    stmt,
+    year_from: int | None,
+    year_to: int | None,
+    genre_ids: list[int],
+    actor_ids: list[int],
+    country_ids: list[int],
+    director_ids: list[int],
+):
     if year_from is not None:
         stmt = stmt.where(Movie.year >= year_from)
     if year_to is not None:
@@ -140,9 +165,21 @@ def _apply_filters(stmt, year_from: int | None, year_to: int | None, genre_ids: 
                 select(movie_genres.c.movie_id).where(movie_genres.c.genre_id.in_(genre_ids))
             )
         )
+    if country_ids:
+        stmt = stmt.where(
+            Movie.id.in_(
+                select(movie_countries.c.movie_id).where(movie_countries.c.country_id.in_(country_ids))
+            )
+        )
     if actor_ids:
         stmt = stmt.where(
             Movie.id.in_(select(MovieActor.movie_id).where(MovieActor.actor_id.in_(actor_ids)))
+        )
+    if director_ids:
+        stmt = stmt.where(
+            Movie.id.in_(
+                select(MovieDirector.movie_id).where(MovieDirector.director_id.in_(director_ids))
+            )
         )
     return stmt
 
@@ -163,8 +200,8 @@ def _incomplete_card():
     )
 
 
-def _narrow(stmt, year_from, year_to, genre_ids, actor_ids, incomplete: bool):
-    stmt = _apply_filters(stmt, year_from, year_to, genre_ids, actor_ids)
+def _narrow(stmt, year_from, year_to, genre_ids, actor_ids, country_ids, director_ids, incomplete: bool):
+    stmt = _apply_filters(stmt, year_from, year_to, genre_ids, actor_ids, country_ids, director_ids)
     if incomplete:
         stmt = stmt.where(_incomplete_card())
     return stmt
@@ -216,6 +253,34 @@ def years(db: Session = Depends(get_db)):
     return list(rows)
 
 
+@router.get("/countries")
+def countries(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Country).order_by(Country.name)).all()
+    return [{"id": row.id, "name": row.name} for row in rows]
+
+
+@router.get("/directors")
+def directors(
+    db: Session = Depends(get_db),
+    q: str | None = None,
+    id: list[int] = Query(default=[]),
+):
+    if id:
+        rows = db.scalars(select(Director).where(Director.id.in_(id)).order_by(Director.name)).all()
+    else:
+        text = (q or "").strip()
+        if len(text) < 2:
+            return []
+        escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        rows = db.scalars(
+            select(Director)
+            .where(Director.name.ilike(f"%{escaped}%", escape="\\"))
+            .order_by(Director.popularity.desc().nulls_last(), Director.name)
+            .limit(20)
+        ).all()
+    return [{"id": row.id, "name": row.name} for row in rows]
+
+
 @router.get("/actors")
 def actors(
     db: Session = Depends(get_db),
@@ -244,7 +309,9 @@ def movies(
     year_from: int | None = None,
     year_to: int | None = None,
     genre_id: list[int] = Query(default=[]),
+    country_id: list[int] = Query(default=[]),
     actor_id: list[int] = Query(default=[]),
+    director_id: list[int] = Query(default=[]),
     incomplete: bool = False,
     year_mismatch: bool = False,
     page: int = Query(default=1, ge=1),
@@ -252,7 +319,9 @@ def movies(
 ):
     if year_from is not None and year_to is not None and year_from > year_to:
         year_from, year_to = year_to, year_from
-    filtered = _narrow(select(Movie), year_from, year_to, genre_id, actor_id, incomplete)
+    filtered = _narrow(
+        select(Movie), year_from, year_to, genre_id, actor_id, country_id, director_id, incomplete
+    )
     if year_mismatch:
         rows = db.execute(
             _narrow(
@@ -261,6 +330,8 @@ def movies(
                 year_to,
                 genre_id,
                 actor_id,
+                country_id,
+                director_id,
                 incomplete,
             )
         ).all()
@@ -287,7 +358,9 @@ def movie_detail(movie_id: int, db: Session = Depends(get_db)):
         select(Movie)
         .options(
             selectinload(Movie.genres),
+            selectinload(Movie.countries),
             selectinload(Movie.cast_entries).selectinload(MovieActor.actor),
+            selectinload(Movie.director_entries).selectinload(MovieDirector.director),
         )
         .where(Movie.id == movie_id)
     )
@@ -304,8 +377,21 @@ def movie_detail(movie_id: int, db: Session = Depends(get_db)):
                 "is_lead": entry.is_lead,
                 "popular": entry.actor_id in popular,
                 "billing_order": entry.billing_order,
+                "tmdb_url": _tmdb_person_url(entry.actor.tmdb_person_id),
             }
         )
+    directors_out = [
+        {
+            "id": entry.director.id,
+            "name": entry.director.name,
+            "tmdb_url": _tmdb_person_url(entry.director.tmdb_person_id),
+        }
+        for entry in sorted(movie.director_entries, key=lambda item: item.director.name)
+    ]
+    countries_out = [
+        {"id": country.id, "name": country.name}
+        for country in sorted(movie.countries, key=lambda item: item.name)
+    ]
     payload = _card(movie)
     payload.update(
         {
@@ -313,6 +399,8 @@ def movie_detail(movie_id: int, db: Session = Depends(get_db)):
             "confidence": _num(movie.confidence),
             "error": movie.error,
             "actors": actors_out,
+            "directors": directors_out,
+            "countries": countries_out,
             "scanned_at": movie.scanned_at.isoformat() if isinstance(movie.scanned_at, datetime) else None,
         }
     )
