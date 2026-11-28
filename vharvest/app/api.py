@@ -218,11 +218,16 @@ def scan_status():
     return STATE.snapshot()
 
 
+class ScanRequest(BaseModel):
+    rebuild_cards: bool = False
+
+
 @router.post("/scan")
-def scan(authorization: str | None = Header(default=None)):
+def scan(authorization: str | None = Header(default=None), body: ScanRequest | None = None):
     if not _authorized(authorization):
         raise HTTPException(status_code=401, detail="Нужен заголовок Authorization: Bearer")
-    return start_scan()
+    rebuild_cards = body.rebuild_cards if body else False
+    return start_scan(rebuild_cards)
 
 
 class ResetRequest(BaseModel):

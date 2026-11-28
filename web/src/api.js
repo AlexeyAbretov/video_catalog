@@ -86,8 +86,8 @@ async function postAuthorized(url, token, body) {
   return payload;
 }
 
-export function startScan(token) {
-  return postAuthorized("/api/scan", token);
+export function startScan(token, { rebuildCards = false } = {}) {
+  return postAuthorized("/api/scan", token, { rebuild_cards: rebuildCards });
 }
 
 export function resetMovies(ids, token) {

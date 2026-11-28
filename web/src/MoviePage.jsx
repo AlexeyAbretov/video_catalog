@@ -42,6 +42,12 @@ export function MoviePage() {
   const [movie, setMovie] = useState(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const [noteKey, setNoteKey] = useState(0);
+
+  function showNote(text) {
+    setNote(text);
+    setNoteKey((key) => key + 1);
+  }
 
   useEffect(() => {
     let cancel = false;
@@ -60,11 +66,11 @@ export function MoviePage() {
   async function copyValue(value, input) {
     try {
       await navigator.clipboard.writeText(value);
-      setNote("Путь скопирован");
+      showNote("Путь скопирован");
     } catch {
       input.current?.focus();
       input.current?.select();
-      setNote("Выделите путь и скопируйте его вручную");
+      showNote("Выделите путь и скопируйте его вручную");
     }
   }
 
@@ -102,14 +108,24 @@ export function MoviePage() {
     const value = String(movie.id);
     try {
       await navigator.clipboard.writeText(value);
-      setNote("Номер карточки скопирован");
+      showNote("Номер карточки скопирован");
     } catch {
-      setNote(`Номер карточки: ${value}`);
+      showNote(`Номер карточки: ${value}`);
     }
   }
 
   return (
     <div className="wrap">
+      {note ? (
+        <p
+          key={noteKey}
+          className="note page-toast"
+          role="status"
+          onAnimationEnd={() => setNote("")}
+        >
+          {note}
+        </p>
+      ) : null}
       <Link className="back" to={back}>
         К каталогу
       </Link>
@@ -190,7 +206,7 @@ export function MoviePage() {
           <button
             type="button"
             className="play"
-            onClick={() => openMacLocalPlayer(movie.mount_path, fileRef, setNote)}
+            onClick={() => openMacLocalPlayer(movie.mount_path, fileRef, showNote)}
           >
             В плеер
           </button>
@@ -207,7 +223,7 @@ export function MoviePage() {
           <button
             type="button"
             className="play secondary"
-            onClick={() => openAndroidFolder(movie.folder_smb_url, setNote)}
+            onClick={() => openAndroidFolder(movie.folder_smb_url, showNote)}
           >
             Открыть папку
           </button>
@@ -228,7 +244,6 @@ export function MoviePage() {
                 ? "В Chrome на Mac плеер из ссылки не открыть: подключите шару («Открыть папку»), «В плеер» копирует /Volumes/… — MKPlayer → Файл → Открыть (Cmd+V). Safari — smb в VLC/IINA."
                 : "Ссылки smb:// открывают файл в VLC или IINA и папку в Finder, если шара доступна. Для MKPlayer смонтируйте шару и откройте путь из поля «Файл» (/Volumes/…)."}
         </p>
-        {note ? <p className="note">{note}</p> : null}
       </section>
 
       <section>

@@ -136,7 +136,22 @@ textarea {
   font-size: 0.85rem;
 }
 
-.service input, .service textarea { width: 100%; }
+.service input:not([type="checkbox"]), .service textarea { width: 100%; }
+
+.service label.service-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.service label.service-check input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  flex: 0 0 auto;
+}
 
 .service-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
@@ -259,6 +274,38 @@ textarea {
 
 .paths label { flex: 1 1 280px; }
 .paths input { width: 100%; }
+
+.page-toast {
+  position: fixed;
+  top: 1.1rem;
+  left: 50%;
+  z-index: 200;
+  margin: 0;
+  width: max-content;
+  max-width: min(calc(100vw - 2rem), 28rem);
+  pointer-events: none;
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  animation: page-toast 2.6s ease forwards;
+}
+
+@keyframes page-toast {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -14px);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  76% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+}
 
 .cast { list-style: none; padding: 0; }
 .cast li { margin: 8px 0; }

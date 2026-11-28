@@ -45,9 +45,10 @@ export function ServicePage() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [rebuildCards, setRebuildCards] = useState(false);
 
-  function rememberRun(next) {
-    if (next?.running && next.started_at) setFollowedStart(next.started_at);
+  function rememberRun(next, track) {
+    if (track && next?.started_at) setFollowedStart(next.started_at);
     setStatus(next);
   }
 
@@ -56,7 +57,7 @@ export function ServicePage() {
     async function poll() {
       try {
         const next = await getScanStatus();
-        if (!cancel) rememberRun(next);
+        if (!cancel) rememberRun(next, false);
       } catch {
         if (!cancel) setStatus(null);
       }
@@ -93,7 +94,7 @@ export function ServicePage() {
     try {
       const accepted = await resetMovies(parsed.ids, password);
       setResult(accepted);
-      rememberRun(accepted);
+      rememberRun(accepted, true);
     } catch (err) {
       setError(failureText(err));
     } finally {
@@ -111,7 +112,13 @@ export function ServicePage() {
     }
     setBusy(true);
     try {
-      rememberRun(await startScan(password));
+      const accepted = await startScan(password, { rebuildCards });
+      if (accepted.accepted === false) {
+        setError("Уже идёт разбор");
+        rememberRun(accepted, false);
+        return;
+      }
+      rememberRun(accepted, true);
     } catch (err) {
       setError(failureText(err));
     } finally {
@@ -131,10 +138,15 @@ export function ServicePage() {
 
   const running = Boolean(status?.running);
   const locked = busy || running;
-  const showDone =
-    status?.phase === "done" &&
-    Boolean(status.started_at) &&
+  const tracked =
+    Boolean(followedStart) &&
+    Boolean(status?.started_at) &&
     status.started_at === followedStart;
+  const showRun =
+    tracked &&
+    (status.running ||
+      status.phase === "done" ||
+      Boolean(status.last_error));
 
   return (
     <div className="wrap">
@@ -148,10 +160,10 @@ export function ServicePage() {
         </div>
       </header>
       <p className="muted">
-        Номер карточки копируется кнопкой «Карточка N» на странице фильма. Сброс собирает только указанные карточки заново. Полный скан заново читает шары.
+        Номер карточки копируется кнопкой «Карточка N» на странице фильма. Сброс собирает только указанные карточки заново, не больше 100 за раз. Полный скан заново читает шары; при галочке после обхода пересобирает все карточки каталога (Ollama, TMDB, Кинопоиск).
       </p>
 
-      {status && (running || status.last_error || showDone) ? (
+      {status && (running || showRun) ? (
         <p className={status.last_error && !running ? "banner warn" : "banner"}>
           {PHASE[status.phase] || status.phase}
           {status.total ? `: ${status.enriched} карточек из ${status.total}` : ""}
@@ -177,6 +189,15 @@ export function ServicePage() {
             placeholder="1, 2, 20"
             onChange={(event) => setRawIds(event.target.value)}
           />
+        </label>
+        <label className="service-check">
+          <input
+            type="checkbox"
+            checked={rebuildCards}
+            disabled={locked}
+            onChange={(event) => setRebuildCards(event.target.checked)}
+          />
+          Пересобрать все карточки
         </label>
         <div className="service-actions">
           <button className="play" type="submit" disabled={locked}>

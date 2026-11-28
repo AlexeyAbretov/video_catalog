@@ -126,6 +126,14 @@ def _queue_ids() -> list[int]:
         db.close()
 
 
+def _all_movie_ids() -> list[int]:
+    db = SessionLocal()
+    try:
+        return list(db.scalars(select(Movie.id).order_by(Movie.id)))
+    finally:
+        db.close()
+
+
 def _label(movie_id: int) -> str:
     db = SessionLocal()
     try:
@@ -179,7 +187,7 @@ def _enrich_queue(movie_ids: list[int]) -> None:
                 STATE.update(enriched=snapshot["enriched"] + 1)
 
 
-def _run() -> None:
+def _run(rebuild_cards: bool = False) -> None:
     try:
         if not settings.tmdb_api_key:
             _note_error("TMDB_API_KEY пуст: русские карточки будут только из Кинопоиска")
@@ -187,7 +195,11 @@ def _run() -> None:
             seen, complete = _walk_share(share)
             if complete:
                 _delete_missing(share.name, seen)
-        _enrich_queue(_queue_ids())
+        if rebuild_cards:
+            queued, _ = _reset_cards(_all_movie_ids())
+        else:
+            queued = _queue_ids()
+        _enrich_queue(queued)
         if STATE.snapshot()["phase"] != "error":
             STATE.update(phase="done")
     except Exception as exc:
@@ -198,11 +210,21 @@ def _run() -> None:
         STATE.update(running=False, finished_at=_now(), current_file=None)
 
 
-def start_scan() -> dict:
+def start_scan(rebuild_cards: bool = False) -> dict:
     if not STATE.try_start():
-        return STATE.snapshot()
-    threading.Thread(target=_run, name="vharvest-scan", daemon=True).start()
-    return STATE.snapshot()
+        payload = STATE.snapshot()
+        payload["accepted"] = False
+        return payload
+    payload = STATE.snapshot()
+    payload["accepted"] = True
+    payload["rebuild_cards"] = rebuild_cards
+    threading.Thread(
+        target=_run,
+        args=(rebuild_cards,),
+        name="vharvest-scan",
+        daemon=True,
+    ).start()
+    return payload
 
 
 def _reset_cards(ids: list[int]) -> tuple[list[int], list[int]]:
